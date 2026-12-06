@@ -137,35 +137,6 @@ module.exports = {
       matchManagers: ['apm'],
       skipArtifactsUpdate: true,
     },
-    // workflows も自前で、呼び出し側は素の SHA で固定している。main の1 commit が、その reusable
-    // workflow や action を呼ぶ全 repo に同じ digest bump の PR を開くので、待たずに automerge する。
-    // ai-review を入れた repo でも Renovate の PR は ai-review の対象外で、承認は sweep が出す。
-    // 自前の repo どうしが互いを素の SHA で固定すると、片方の bump の merge がもう片方の bump を呼び、
-    // run のたびに両方の main が動き続ける（adr と ai-plugins がそうなり、apm.yml を持つ全 repo に
-    // digest の PR が出続けた）。互いに参照するなら、片方は tag で固定する。
-    {
-      description: 'Automerge digest updates to boykush/workflows',
-      matchManagers: ['custom.regex'],
-      matchDepNames: ['boykush/workflows'],
-      matchUpdateTypes: ['digest'],
-      automerge: true,
-      addLabels: ['automerge'],
-      rebaseWhen: 'conflicted',
-    },
-    // workflows の digest の PR は、base が進んでも衝突しない限り作り直さない（上の rebaseWhen）。
-    // 既定（automerge 付きでは behind-base-branch）だと、github-management の配布 commit や
-    // 別の bump の merge で main が進むたびに開いている PR が rebase され、private repo
-    // （Free: 2,000 Actions 分/月）ではそのたびに PR の CI が走り直す。public repo の ruleset は
-    // 最新への追従を求めていない（github-management の modules/ruleset、strict = false）ので、
-    // 遅れた branch のまま automerge できる。新しい digest への更新はこれまでどおり入る。
-    // github-actions の manager も同じ uses: の行を拾いうるが、版の書かれていない SHA は上げられない。
-    // 下の customManager に任せ、二重に扱わせない。
-    {
-      description: 'Leave boykush/workflows pins to the git-refs manager',
-      matchManagers: ['github-actions'],
-      matchDepNames: ['boykush/workflows', 'boykush/workflows/**'],
-      enabled: false,
-    },
     // apm の依存は第三者のものも待たせない。Renovate は digest だけの更新に日時を渡さないので、
     // minimumReleaseAge を掛けても待つことにはならず、PR はすぐ開いて renovate/stability-days が
     // pending のまま残るだけになる。
@@ -192,6 +163,8 @@ module.exports = {
       description: "Automerge non-major updates to boykush's own releases",
       matchPackageNames: OWN_PACKAGES,
       matchUpdateTypes: ['minor', 'patch', 'digest', 'pinDigest'],
+      // 自前の repo どうしが互いを素の SHA で固定すると、片方の bump の merge がもう片方の bump を呼び、
+      // 両方の main が動き続ける（adr と ai-plugins がそうなった）。互いに参照するなら片方は tag で固定する。
       automerge: true,
       addLabels: ['automerge'],
     },
@@ -214,19 +187,6 @@ module.exports = {
       // git-refs は git ls-remote で全 ref を読むので、branch がいくつあっても main を引ける。
       // github-digest は branch を名前順に 300 件までしか読まず、それより後ろに main が来る repo
       // （claude-plugins-official など）では digest が引けない。
-      packageNameTemplate: 'https://github.com/{{depName}}',
-      datasourceTemplate: 'git-refs',
-    },
-    // boykush/workflows の reusable workflow と action も、呼び出し側が素の SHA で固定し、main の HEAD
-    // を追う（tag は打たない運用）。github-actions の manager は版の書かれていない SHA を上げない。
-    {
-      customType: 'regex',
-      description: 'Track the HEAD of SHA-pinned boykush/workflows callers',
-      managerFilePatterns: ['/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/'],
-      matchStrings: [
-        'uses:\\s*(?<depName>boykush/workflows)/[^@\\s]+@(?<currentDigest>[0-9a-f]{40})',
-      ],
-      currentValueTemplate: 'main',
       packageNameTemplate: 'https://github.com/{{depName}}',
       datasourceTemplate: 'git-refs',
     },
