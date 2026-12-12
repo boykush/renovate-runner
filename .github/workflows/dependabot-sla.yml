@@ -2,8 +2,8 @@ name: dependabot-sla
 
 on:
   schedule:
-    # Every 6 hours, off the hour so as not to queue behind everyone else's runs
-    - cron: '23 */6 * * *'
+    # 09:23 JST daily: deadlines are in days, and Dependabot itself mails what is new
+    - cron: '23 0 * * *'
   workflow_dispatch:
 
 # Two runs at once would each notify about the same change.
