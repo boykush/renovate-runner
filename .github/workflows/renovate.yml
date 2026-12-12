@@ -89,13 +89,9 @@ jobs:
         with:
           configurationFile: config.js
           token: ${{ steps.app-token.outputs.token }}
-          # Pin to the last release before a regression broke onboarding PR creation.
-          # 43.232.1 (renovatebot/renovate#44098) moved `productLinks` to global-only
-          # config, but the onboarding PR template still reads `config.productLinks`,
-          # so every onboarding run crashes with:
-          #   "Cannot read properties of undefined (reading 'homepage')"
-          # Remove this pin once an upstream fix is released.
-          renovate-version: 43.232.0
+          # Pinned because the action's default is a floating major. Move it together with
+          # apm in mise.toml: tag updates to apm.yml run that apm in postUpgradeTasks.
+          renovate-version: 45.24.3
         env:
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
           # Empty string is treated as "unset" by Renovate, so scheduled runs are live.
@@ -275,7 +271,7 @@ jobs:
           configurationFile: config.js
           token: ${{ steps.app-token.outputs.token }}
           # Same pin, and same reason, as the run above.
-          renovate-version: 43.232.0
+          renovate-version: 45.24.3
         env:
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
           # Environment beats config.js in Renovate, so these narrow the pass to the

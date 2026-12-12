@@ -1,8 +1,8 @@
 # Tools pinned with mise. CI installs these via jdx/mise-action.
 [tools]
-# Runs inside Renovate's post-upgrade tasks (config.js). Keep it at the version the
-# consumers' apm.lock.yaml were generated with, or each bump also rewrites apm_version.
-"github:microsoft/apm" = "v0.35.0"
+# Runs inside Renovate's post-upgrade tasks (config.js). Not below 0.40.0: 0.35.0 exits 0
+# while deleting a bumped package's committed skills when it starts without apm_modules.
+"github:microsoft/apm" = "v0.40.0"
 
 [settings]
 # Record exact versions + checksums in mise.lock (committed): this binary runs next to
