@@ -30,7 +30,7 @@ jobs:
       # Two tokens, so that the one reaching every repository can only read.
       - name: Generate App token to read alerts
         id: alerts
-        uses: boykush/workflows/.github/actions/github-app-token@ae9e580b47c3574ef8c7ddd615c7ec00483bf120 # boykush/workflows#132, until v1.1.0 is tagged
+        uses: boykush/workflows/.github/actions/github-app-token@aff0f6eb77f855e02742d5f0680c0c4697d1ce94 # v1.1.0
         with:
           app: renovate
           # Owner-wide so that a new repository is covered without an edit here.
@@ -39,7 +39,7 @@ jobs:
 
       - name: Generate App token to write the issue
         id: issues
-        uses: boykush/workflows/.github/actions/github-app-token@ae9e580b47c3574ef8c7ddd615c7ec00483bf120 # boykush/workflows#132, until v1.1.0 is tagged
+        uses: boykush/workflows/.github/actions/github-app-token@aff0f6eb77f855e02742d5f0680c0c4697d1ce94 # v1.1.0
         with:
           app: renovate
           owner: ${{ github.repository_owner }}
