@@ -36,6 +36,9 @@ jobs:
           # Owner-wide so that a new repository is covered without an edit here.
           owner: ${{ github.repository_owner }}
           permission-vulnerability-alerts: read
+          # An alert names the PR Dependabot opened for it. Without this, a private
+          # repository with any such alert fails to read as a whole.
+          permission-pull-requests: read
 
       - name: Generate App token to write the issue
         id: issues
