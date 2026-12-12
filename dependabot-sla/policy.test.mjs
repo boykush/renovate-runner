@@ -15,7 +15,7 @@ const only = (state) => Object.values(state.rows)[0];
 
 test('each severity has its own deadline', () => {
   const due = (severity) => only(run([alert({ severity })])).due.slice(0, 10);
-  assert.deepEqual(['CRITICAL', 'HIGH', 'MODERATE', 'LOW'].map(due), ['2026-12-04', '2026-12-08', '2027-03-01', '2027-05-30']);
+  assert.deepEqual(['CRITICAL', 'HIGH', 'MODERATE', 'LOW'].map(due), ['2026-12-04', '2026-12-08', '2026-12-31', '2027-03-01']);
   assert.equal(only(run([alert({ severity: 'CRITICAL' })])).status, 'overdue');
 });
 

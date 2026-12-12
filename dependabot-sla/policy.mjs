@@ -1,7 +1,7 @@
 const DAY = 24 * 60 * 60 * 1000;
 
 // Days from detection to the deadline.
-export const SLA_DAYS = { CRITICAL: 3, HIGH: 7, MODERATE: 90, LOW: 180 };
+export const SLA_DAYS = { CRITICAL: 3, HIGH: 7, MODERATE: 30, LOW: 90 };
 // CISA lists it as exploited in the wild, whatever its severity.
 export const KEV_DAYS = 3;
 
