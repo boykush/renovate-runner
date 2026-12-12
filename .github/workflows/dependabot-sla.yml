@@ -39,6 +39,9 @@ jobs:
           # An alert names the PR Dependabot opened for it. Without this, a private
           # repository with any such alert fails to read as a whole.
           permission-pull-requests: read
+          # The CI result shown for each update PR, which is both of these.
+          permission-checks: read
+          permission-statuses: read
 
       - name: Generate App token to write the issue
         id: issues

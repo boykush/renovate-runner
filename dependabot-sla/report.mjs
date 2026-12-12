@@ -28,7 +28,35 @@ function fix(row) {
   return row.fixedIn ? 'PR なし' : '—';
 }
 
-export function renderBody(current, { now, kevAvailable }) {
+// The first thing in the way of the merge.
+export function waitingFor(pr) {
+  if (pr.conflict) return '⚔️ 競合の解消';
+  if (pr.checks === 'FAILURE' || pr.checks === 'ERROR') return '❌ CI の修正';
+  if (pr.checks === 'PENDING' || pr.checks === 'EXPECTED') return '⏳ CI の完了';
+  if (pr.review === 'CHANGES_REQUESTED') return '✏️ 指摘への対応';
+  if (pr.automerge) return '🤖 自動マージ';
+  if (pr.review === 'REVIEW_REQUIRED') return '👀 承認';
+  return '✅ マージ';
+}
+
+function renderPrs(prs, unreadable, now) {
+  const out = ['', `## 更新 PR（${prs.length}）`, ''];
+  if (unreadable.length) out.push(`⚠️ PR を確認できない repo: ${unreadable.map(code).join('、')}`, '');
+  if (!prs.length) return out;
+  out.push('| 経過 | 出した側 | repo | PR | 待っているもの |', '|---|---|---|---|---|');
+  // Dependabot opens PRs only to fix a vulnerability, so its come before version updates.
+  const order = (p) => `${p.by === 'Dependabot' ? 0 : 1}${p.createdAt}`;
+  for (const p of [...prs].sort((a, b) => order(a).localeCompare(order(b)))) {
+    const days = Math.floor((now - Date.parse(p.createdAt)) / (24 * 60 * 60 * 1000));
+    const by = p.by === 'Dependabot' ? '🔒 Dependabot' : p.by;
+    out.push(
+      `| ${days}日 | ${by} | ${code(p.repo)} | [#${p.number}](https://github.com/${OWNER}/${p.repo}/pull/${p.number}) ${code(p.title)} | ${waitingFor(p)} |`,
+    );
+  }
+  return out;
+}
+
+export function renderBody(current, { now, kevAvailable, prs = [], prsUnreadable = [] }) {
   const rows = Object.values(current.rows);
   const out = [
     `最終確認: ${new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ')} JST`,
@@ -41,6 +69,7 @@ export function renderBody(current, { now, kevAvailable }) {
   }
   if (!rows.length) out.push('', 'open のアラートは無い。');
   for (const [status, title] of SECTIONS) {
+    if (status === 'ok') out.push(...renderPrs(prs, prsUnreadable, now));
     const list = rows
       .filter((r) => r.status === status)
       .sort((a, b) => (a.due ?? a.since).localeCompare(b.due ?? b.since));

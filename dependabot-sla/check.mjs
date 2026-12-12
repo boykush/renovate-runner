@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { fetchKev, listAlerts, listRepos, rest } from './github.mjs';
+import { fetchKev, listAlerts, listRepos, listUpdatePrs, rest } from './github.mjs';
 import { evaluate, events } from './policy.mjs';
 import { parseState, renderBody, renderComment } from './report.mjs';
 
@@ -18,11 +18,18 @@ async function main() {
   for (const name of names) repos.push({ name, alerts: await listAlerts(ALERTS_TOKEN, OWNER, name) });
   if (!repos.some((r) => r.alerts)) throw new Error('no repository could be read');
   const kev = await fetchKev();
+  const waiting = [];
+  for (const name of names) waiting.push({ name, prs: await listUpdatePrs(ALERTS_TOKEN, OWNER, name) });
 
   let [issue] = await rest(ISSUES_TOKEN, 'GET', `${ISSUES}?labels=${LABEL}&state=all&per_page=1`);
   const previous = parseState(issue?.body);
   const current = evaluate({ repos, kev, previous, now });
-  const body = renderBody(current, { now, kevAvailable: kev !== null });
+  const body = renderBody(current, {
+    now,
+    kevAvailable: kev !== null,
+    prs: waiting.flatMap((w) => w.prs ?? []),
+    prsUnreadable: waiting.filter((w) => !w.prs).map((w) => w.name),
+  });
   const comment = renderComment(events(previous, current));
 
   if (DRY_RUN_FILE) {

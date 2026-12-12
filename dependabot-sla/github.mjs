@@ -101,6 +101,56 @@ function toAlert(n) {
   };
 }
 
+const UPDATERS = { dependabot: 'Dependabot', 'boykush-renovate-app': 'Renovate' };
+
+const PRS_QUERY = `query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(first: 100, after: $after, states: OPEN) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title createdAt mergeable reviewDecision
+        author { __typename login }
+        autoMergeRequest { enabledAt }
+        labels(first: 20) { nodes { name } }
+        statusCheckRollup { state }
+      }
+    }
+  }
+}`;
+
+// The update PRs waiting in one repository; null when they cannot be read.
+export async function listUpdatePrs(token, owner, name) {
+  const prs = [];
+  let after = null;
+  try {
+    do {
+      const { data, errors } = await rest(token, 'POST', '/graphql', {
+        query: PRS_QUERY,
+        variables: { owner, name, after },
+      });
+      if (errors?.length || !data?.repository) return null;
+      const page = data.repository.pullRequests;
+      prs.push(...page.nodes);
+      after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+    } while (after);
+  } catch {
+    return null;
+  }
+  return prs
+    .filter((n) => n.author?.__typename === 'Bot' && Object.hasOwn(UPDATERS, n.author.login))
+    .map((n) => ({
+      repo: name,
+      number: n.number,
+      title: n.title,
+      by: UPDATERS[n.author.login],
+      createdAt: n.createdAt,
+      checks: n.statusCheckRollup?.state ?? null,
+      conflict: n.mergeable === 'CONFLICTING',
+      review: n.reviewDecision,
+      automerge: n.autoMergeRequest !== null || n.labels.nodes.some((l) => l.name === 'automerge'),
+    }));
+}
+
 // null when the catalog is unreachable; a third party's outage must not stop the check.
 export async function fetchKev() {
   try {
