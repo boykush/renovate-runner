@@ -148,22 +148,20 @@ module.exports = {
       matchManagers: ['apm'],
       skipArtifactsUpdate: true,
     },
-    // apm の依存は第三者のものも待たせない。Renovate は digest だけの更新に日時を渡さないので、
-    // minimumReleaseAge を掛けても待つことにはならず、PR はすぐ開いて renovate/stability-days が
-    // pending のまま残るだけになる。
+    // 素の SHA で固定した apm の依存には待機を掛けない。git-refs は commit の日時を返さないので、
+    // 掛けると待ちが終わらない。第三者のものは自動マージせず、人が中身を見て取り込む。
     {
-      description: "Don't hold back apm dependencies",
+      description: "Don't hold back SHA-pinned apm dependencies",
       matchManagers: ['custom.regex'],
       matchFileNames: ['/(^|/)apm\\.yml$/'],
       minimumReleaseAge: null,
     },
-    // agent 向けの設定は CI で確かめようがなく、digest の bump を人が見ても止める材料が無いので、
-    // 第三者のものも自動マージする。gate は下の自前の package と同じで、上の postUpgradeTasks の
-    // apm install。tag で固定したものには minimumReleaseAge が効くが、素の SHA は公開直後でも入る。
+    // tag で固定したものは第三者でも自動マージする。公開直後の版は minimumReleaseAge が避ける。
+    // gate は下の自前の package と同じで、上の postUpgradeTasks の apm install。
     {
-      description: 'Automerge non-major updates to apm dependencies',
-      matchManagers: ['custom.regex', 'apm'],
-      matchFileNames: ['/(^|/)apm\\.yml$/'],
+      description: 'Automerge non-major updates to tag-pinned apm dependencies',
+      matchManagers: ['apm'],
+      matchDatasources: ['github-tags'],
       matchUpdateTypes: ['minor', 'patch', 'digest', 'pinDigest'],
       automerge: true,
       addLabels: ['automerge'],
