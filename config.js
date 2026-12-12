@@ -157,6 +157,17 @@ module.exports = {
       matchFileNames: ['/(^|/)apm\\.yml$/'],
       minimumReleaseAge: null,
     },
+    // agent 向けの設定は CI で確かめようがなく、digest の bump を人が見ても止める材料が無いので、
+    // 第三者のものも自動マージする。gate は下の自前の package と同じで、上の postUpgradeTasks の
+    // apm install。tag で固定したものには minimumReleaseAge が効くが、素の SHA は公開直後でも入る。
+    {
+      description: 'Automerge non-major updates to apm dependencies',
+      matchManagers: ['custom.regex', 'apm'],
+      matchFileNames: ['/(^|/)apm\\.yml$/'],
+      matchUpdateTypes: ['minor', 'patch', 'digest', 'pinDigest'],
+      automerge: true,
+      addLabels: ['automerge'],
+    },
     // boykush 自身が出したものは待たない。minimumReleaseAge は第三者が公開した直後の悪性版を
     // 避けるためのもの。
     {
