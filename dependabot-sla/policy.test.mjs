@@ -77,6 +77,11 @@ test('an update PR says what it waits for, and security fixes come first', () =>
   assert.match(body, /確認できない repo: `x`/);
 });
 
+test('a comment mentions the owner, and no change means no comment', () => {
+  assert.match(renderComment([{ kind: 'unreadable', repo: 'r' }]), /^@boykush\n/);
+  assert.equal(renderComment([]), '');
+});
+
 test('closed alerts leave the list', () => {
   assert.deepEqual(run([alert({ state: 'DISMISSED' }), alert({ state: 'FIXED' }), alert({ state: 'AUTO_DISMISSED' })]).rows, {});
 });

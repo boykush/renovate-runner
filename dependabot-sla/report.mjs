@@ -93,7 +93,9 @@ export function parseState(body) {
 }
 
 export function renderComment(events) {
-  const out = [];
+  if (!events.length) return '';
+  // GitHub Mobile pushes a mention, not a comment on an issue one is assigned to.
+  const out = [`@${OWNER}`, ''];
   for (const [kind, title] of Object.entries(EVENTS)) {
     const list = events.filter((e) => e.kind === kind).map((e) => e.row);
     if (!list.length) continue;
