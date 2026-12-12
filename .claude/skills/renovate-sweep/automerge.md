@@ -22,7 +22,7 @@ gate が変わるのはここです。Renovate 自前の automerge は**ブラ�
 
 脆弱性の修正は Renovate ではなく Dependabot が出します（`config.js` の `vulnerabilityAlerts` は off）。その PR を merge まで運ぶのは boykush/workflows の `dependabot-merge` で、この skill の automerge とは別の経路です。対象・条件・止まる場所はそちらの README が持ちます。Dependabot の PR に `automerge` ラベルや packageRule を足しても何も起きません。
 
-効いてくるのは `allow_auto_merge` を広げるときです。**この設定は Renovate と Dependabot の両方の経路を切り替えます。** 有効にした repo では Dependabot の修正も GitHub の auto-merge で入るようになり、それには repo-writer App がその repo に install されている必要があります。入っていないと `dependabot-merge` の auto-merge を有効にする step が token の発行で落ち、PR は承認済みのまま残ります。`allow_auto_merge` を on にする PR を出すときは、repo-writer の install も依頼に含めてください（App の install は owner しかできません）。
+効いてくるのは `allow_auto_merge` を広げるときです。**この設定は Renovate と Dependabot の両方の経路を切り替えます。** 有効にした repo では Dependabot の修正も GitHub の auto-merge で入るようになり、それには boykush-repo-writer App がその repo に install されている必要があります。入っていないと `dependabot-merge` の auto-merge を有効にする step が token の発行で落ち、PR は承認済みのまま残ります。`allow_auto_merge` を on にする PR を出すときは、boykush-repo-writer の install も依頼に含めてください（App の install は owner しかできません）。
 
 ## 置き場所の決め方
 

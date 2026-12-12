@@ -39,9 +39,9 @@ jobs:
       # the only thing the role can do with the key is produce that signature.
       - name: Generate GitHub App token
         id: app-token
-        uses: boykush/workflows/.github/actions/github-app-token@deacd0b7e59cf43c0c90e2909f1422cf4d81db38 # v1.0.0
+        uses: boykush/workflows/.github/actions/github-app-token@0e5aa6398d01faefeca7a74736c4facc68bf90c2 # v1.3.0
         with:
-          app: renovate
+          app: boykush-renovate-app
           # Renovate autodiscovers every boykush/* repository, so the token must
           # stay owner-wide: pinning to a repositories: list would defeat
           # autodiscovery of newly created repos, and the permissions below are
@@ -116,9 +116,9 @@ jobs:
       # this run only ever gets a signature over the App's JWT.
       - name: Generate approver App token
         id: app-token
-        uses: boykush/workflows/.github/actions/github-app-token@deacd0b7e59cf43c0c90e2909f1422cf4d81db38 # v1.0.0
+        uses: boykush/workflows/.github/actions/github-app-token@0e5aa6398d01faefeca7a74736c4facc68bf90c2 # v1.3.0
         with:
-          app: pr-approver
+          app: boykush-pr-approver
           # The sweep spans every repo Renovate opens PRs in, so it cannot pin a
           # repositories: list without going stale as repos are added.
           owner: ${{ github.repository_owner }}
@@ -210,9 +210,9 @@ jobs:
       # with the same permissions the run above does — not the approver's.
       - name: Generate GitHub App token
         id: app-token
-        uses: boykush/workflows/.github/actions/github-app-token@deacd0b7e59cf43c0c90e2909f1422cf4d81db38 # v1.0.0
+        uses: boykush/workflows/.github/actions/github-app-token@0e5aa6398d01faefeca7a74736c4facc68bf90c2 # v1.3.0
         with:
-          app: renovate
+          app: boykush-renovate-app
           owner: ${{ github.repository_owner }}
           permission-contents: write # create branches and commits
           permission-pull-requests: write # open and update pull requests
