@@ -98,6 +98,17 @@ module.exports = {
       automerge: true,
       addLabels: ['automerge'],
     },
+    // Go も adr・livt・finlake が mise で pin し、1 リリースが同じ bump の PR を各 repo に開く。
+    // required の job（go / check）がその版で build と test を回すので、壊す bump はそこで止まる。
+    // minor は言語や標準ライブラリの挙動が変わりうるので手で見る。
+    {
+      description: 'Automerge Go patch updates',
+      matchManagers: ['mise'],
+      matchDepNames: ['go'],
+      matchUpdateTypes: ['patch'],
+      automerge: true,
+      addLabels: ['automerge'],
+    },
     // boykush/github-management fans these files out and rewrites them on every
     // `terraform apply`, so a bump merged into a copy is reverted — including the
     // actions/* ones the rule above would automerge. Global because they land in
