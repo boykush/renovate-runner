@@ -26,6 +26,18 @@ GitHub App を2つ使う。横断実行を担う **Renovate App** と、その P
   - `logLevel`: `info`（既定）/ `debug`
   - `dryRun`: チェックすると PR やブランチを作成せず、何が更新されるかだけログ出力
 
+## Dependabot アラートの期限
+
+脆弱性の検知と修正 PR は Dependabot が持ち、Dependabot に無い期限の管理を `.github/workflows/dependabot-sla.yml` が補う。対象リポジトリのアラートを横断で読み、期限と修正の状況を [github-management](https://github.com/boykush/github-management) の Issue 1つにまとめ、状況が変わったときだけコメントで知らせる。期限の日数と数え方は `dependabot-sla/policy.mjs` が持つ。
+
+Issue を github-management に置くのは、この repo が public で、アラートに private リポジトリのものが含まれるため。同じ理由で、run のログには成否しか出ない。中身を見るときは手元で、何も書き込まずに実行する:
+
+```bash
+ALERTS_TOKEN=$(gh auth token) ISSUES_TOKEN=$(gh auth token) DRY_RUN_FILE=/dev/stdout node dependabot-sla/check.mjs
+```
+
+対応しないと決めたアラートは、Dependabot 側で理由を付けて dismiss する。
+
 ## 初回のおすすめ
 
 最初は手動実行で `dryRun` を ON にし、ログで対象リポジトリと更新内容を確認してから、スケジュール実行に任せると安全です。
