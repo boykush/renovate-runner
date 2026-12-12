@@ -15,7 +15,7 @@ boykush 個人アカウントの**対象リポジトリを横断**して [Renova
 
 GitHub App を2つ使う。横断実行を担う **Renovate App** と、その PR に approve を付けるだけの **承認用 App**。App 本体・権限・払い出しは [github-management](https://github.com/boykush/github-management)（台帳）と [infrastructure-as-code](https://github.com/boykush/infrastructure-as-code)（鍵と role）が持つ。
 
-**この repo が持つのは App の名前だけ**（`renovate` / `pr-approver`）。識別子・KMS の alias・IAM role はすべて [boykush/workflows](https://github.com/boykush/workflows) の `github-app-token` action がその名前から引くので、Variables も Secrets も要らない。秘密鍵は KMS から出ず、run が受け取るのは JWT への署名1回分。
+**この repo が持つのは App の名前だけ**（`boykush-renovate-app` / `boykush-pr-approver`）。識別子・KMS の alias・IAM role はすべて [boykush/workflows](https://github.com/boykush/workflows) の `github-app-token` action がその名前から引くので、Variables も Secrets も要らない。秘密鍵は KMS から出ず、run が受け取るのは JWT への署名1回分。
 
 トークンに載せる権限と、それぞれが要る理由は `renovate.yml` のコメントが持つ。
 
