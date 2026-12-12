@@ -28,7 +28,11 @@ GitHub App を2つ使う。横断実行を担う **Renovate App** と、その P
 
 ## Dependabot アラートの期限
 
-脆弱性の検知と修正 PR は Dependabot が持ち、Dependabot に無い期限の管理を `.github/workflows/dependabot-sla.yml` が補う。対象リポジトリのアラートを横断で読み、期限と修正の状況を [github-management](https://github.com/boykush/github-management) の Issue 1つにまとめ、そこに Dependabot と Renovate の open の PR も何を待っているかと並べる。アラートの状況が変わったときだけコメントで知らせる。期限の日数と数え方は `dependabot-sla/policy.mjs` が持つ。
+脆弱性の検知と修正 PR は Dependabot が持ち、Dependabot に無い期限の管理を `.github/workflows/dependabot-sla.yml` が補う。対象リポジトリのアラートを横断で読み、リポジトリとパッケージの組ごとに [github-management](https://github.com/boykush/github-management) の Issue を1つ作り、Priority と Target date を入れる。直れば閉じる。Target date は人が変えてよく、悪用の確認などで期限が早まったときだけ上書きする。期限の日数と数え方は `dependabot-sla/policy.mjs` が持つ。
+
+別の Issue 1つに、Dependabot と Renovate の open の PR を、何を待っているかで分けて並べる。期限間近・超過の通知も、その Issue へのメンションで届く。
+
+Priority と Target date は、アカウントの [Issue fields](https://github.com/settings/issue-fields) にある項目を名前で探す。名前を変えるとチェックが失敗する。
 
 Issue を github-management に置くのは、この repo が public で、アラートに private リポジトリのものが含まれるため。同じ理由で、run のログには成否しか出ない。中身を見るときは手元で、何も書き込まずに実行する:
 

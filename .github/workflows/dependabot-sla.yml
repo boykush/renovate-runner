@@ -43,7 +43,7 @@ jobs:
           permission-checks: read
           permission-statuses: read
 
-      - name: Generate App token to write the issue
+      - name: Generate App token to write the issues
         id: issues
         uses: boykush/workflows/.github/actions/github-app-token@aff0f6eb77f855e02742d5f0680c0c4697d1ce94 # v1.1.0
         with:

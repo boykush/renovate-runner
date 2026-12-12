@@ -1,111 +1,118 @@
+import { day } from './policy.mjs';
+
 const OWNER = 'boykush';
 const SEVERITY = { CRITICAL: 'critical', HIGH: 'high', MODERATE: 'medium', LOW: 'low' };
-const SECTIONS = [
-  ['overdue', '🔴 期限超過'],
-  ['soon', '🟡 期限間近'],
-  ['ok', '🟢 期限内'],
-  ['no-fix', '⚪ 修正版待ち（期限なし）'],
-];
-const EVENTS = {
-  overdue: '🔴 期限を過ぎた',
-  soon: '🟡 期限が近い',
-  kev: '🚨 悪用が確認された',
-  critical: '🚨 新しい critical',
-  'update-failed': '🔧 Dependabot が修正できなかった（手動対応）',
-};
-const STATE = /<!-- state:(.*) -->/;
+const EVENTS = { overdue: '🔴 期限超過', soon: '🟡 期限間近', kev: '🚨 悪用を確認', critical: '🚨 新しい critical' };
+const STATE = /<!-- dependabot-sla:(.*) -->/;
 
-const date = (iso) => new Date(Date.parse(iso) + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 // Names come out of lockfiles; code spans keep `@scope/name` from mentioning anyone.
 const code = (s) => `\`${String(s).replace(/[`|\r\n]/g, '')}\``;
-const alertLink = (row) =>
-  `[${row.ghsa}](https://github.com/${OWNER}/${row.repo}/security/dependabot/${row.number})`;
-const severity = (row) => `${SEVERITY[row.severity]}${row.kevSince ? '（悪用あり）' : ''}`;
 
-function fix(row) {
-  if (row.pr) return `[PR](https://github.com/${OWNER}/${row.repo}/pull/${row.pr})`;
-  if (row.updateError) return `手動対応（${code(row.updateError)}）`;
-  return row.fixedIn ? 'PR なし' : '—';
+// What is kept must not be able to close the comment it is kept in.
+export const renderState = (state) =>
+  `<!-- dependabot-sla:${JSON.stringify(state).replace(/[<>]/g, (c) => (c === '<' ? '\\u003c' : '\\u003e'))} -->`;
+
+export function parseState(body) {
+  const found = STATE.exec(body ?? '');
+  return found ? JSON.parse(found[1]) : null;
 }
+
+export const issueTitle = (g) =>
+  `[${g.repo}] ${g.package} ${g.fixedIn ? `を ${g.fixedIn} 以上へ` : 'の修正版を待つ'}`;
+
+export function issueBody(g, state) {
+  const repo = `https://github.com/${OWNER}/${g.repo}`;
+  let fix = 'まだ修正 PR を出していない';
+  if (g.pr) fix = `[修正 PR #${g.pr}](${repo}/pull/${g.pr})`;
+  else if (g.updateError) fix = `修正できず、**手で直す必要がある**（${code(g.updateError)}）`;
+  else if (!g.fixedIn) fix = '修正版が出ていない。出た日から期限を数える';
+  return [
+    `**Dependabot:** ${fix}`,
+    '',
+    '| アラート | 重大度 | 修正版 | 検知 |',
+    '|---|---|---|---|',
+    ...g.alerts.map(
+      (a) =>
+        `| [${a.ghsa}](${repo}/security/dependabot/${a.number}) | ${SEVERITY[a.severity]}${a.kevSince ? '（悪用あり）' : ''} | ${a.fixedIn ? code(a.fixedIn) : '—'} | ${day(a.since)} |`,
+    ),
+    '',
+    '直るか、Dependabot 側で dismiss すると、この Issue は自動で閉じる。Target date は変えてよく、変えた日付を期限として扱う。',
+    '',
+    renderState(state),
+  ].join('\n');
+}
+
+const WAITING = [
+  ['conflict', '⚔️ 競合'],
+  ['failing', '❌ CI 失敗'],
+  ['changes', '✏️ 指摘あり'],
+  ['review', '👀 承認待ち'],
+  ['ready', '✅ マージできる'],
+  ['running', '⏳ CI 実行中'],
+  ['automerge', '🤖 自動マージ待ち'],
+];
+const MOVES_BY_ITSELF = ['running', 'automerge'];
 
 // The first thing in the way of the merge.
 export function waitingFor(pr) {
-  if (pr.conflict) return '⚔️ 競合の解消';
-  if (pr.checks === 'FAILURE' || pr.checks === 'ERROR') return '❌ CI の修正';
-  if (pr.checks === 'PENDING' || pr.checks === 'EXPECTED') return '⏳ CI の完了';
-  if (pr.review === 'CHANGES_REQUESTED') return '✏️ 指摘への対応';
-  if (pr.automerge) return '🤖 自動マージ';
-  if (pr.review === 'REVIEW_REQUIRED') return '👀 承認';
-  return '✅ マージ';
+  if (pr.conflict) return 'conflict';
+  if (pr.checks === 'FAILURE' || pr.checks === 'ERROR') return 'failing';
+  if (pr.checks === 'PENDING' || pr.checks === 'EXPECTED') return 'running';
+  if (pr.review === 'CHANGES_REQUESTED') return 'changes';
+  if (pr.automerge) return 'automerge';
+  if (pr.review === 'REVIEW_REQUIRED') return 'review';
+  return 'ready';
 }
 
-function renderPrs(prs, unreadable, now) {
-  const out = ['', `## 更新 PR（${prs.length}）`, ''];
-  if (unreadable.length) out.push(`⚠️ PR を確認できない repo: ${unreadable.map(code).join('、')}`, '');
-  if (!prs.length) return out;
-  out.push('| 経過 | 出した側 | repo | PR | 待っているもの |', '|---|---|---|---|---|');
-  // Dependabot opens PRs only to fix a vulnerability, so its come before version updates.
-  const order = (p) => `${p.by === 'Dependabot' ? 0 : 1}${p.createdAt}`;
-  for (const p of [...prs].sort((a, b) => order(a).localeCompare(order(b)))) {
-    const days = Math.floor((now - Date.parse(p.createdAt)) / (24 * 60 * 60 * 1000));
-    const by = p.by === 'Dependabot' ? '🔒 Dependabot' : p.by;
-    out.push(
-      `| ${days}日 | ${by} | ${code(p.repo)} | [#${p.number}](https://github.com/${OWNER}/${p.repo}/pull/${p.number}) ${code(p.title)} | ${waitingFor(p)} |`,
-    );
+function renderPrs(prs, now) {
+  const out = [];
+  for (const repo of [...new Set(prs.map((p) => p.repo))].sort()) {
+    out.push(`- **${repo}**`);
+    for (const p of prs.filter((x) => x.repo === repo).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+      const days = Math.floor((now - Date.parse(p.createdAt)) / (24 * 60 * 60 * 1000));
+      const lock = p.by === 'Dependabot' ? '🔒 ' : '';
+      out.push(`  - ${lock}[#${p.number}](https://github.com/${OWNER}/${repo}/pull/${p.number}) ${code(p.title)} ${days}日`);
+    }
   }
   return out;
 }
 
-export function renderBody(current, { now, kevAvailable, prs = [], prsUnreadable = [] }) {
-  const rows = Object.values(current.rows);
+export function reportBody({ now, prs, prsUnreadable, unreadable, kevAvailable, issuesUrl }) {
+  const by = (kind) => prs.filter((p) => waitingFor(p) === kind);
+  const own = prs.filter((p) => MOVES_BY_ITSELF.includes(waitingFor(p)));
   const out = [
     `最終確認: ${new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ')} JST`,
     '',
-    '本文は [renovate-runner](https://github.com/boykush/renovate-runner) の `dependabot-sla` が毎回書き直す。対応しないと決めたものは、Dependabot のアラートを dismiss すると消える。',
+    `脆弱性は [1件ずつの Issue](${issuesUrl}) が Target date を持つ。ここは全 repo の更新 PR の一覧と、期限の通知先。`,
   ];
-  if (!kevAvailable) out.push('', '⚠️ 悪用が確認された脆弱性の一覧（CISA KEV）を取得できず、前回の結果を使っている。');
-  if (current.unreadable.length) {
-    out.push('', `## ⚠️ 確認できない repo`, '', ...current.unreadable.map((r) => `- ${code(r)}`));
+  if (unreadable.length) out.push('', `⚠️ アラートを確認できない repo: ${unreadable.map(code).join('、')}`);
+  if (prsUnreadable.length) out.push('', `⚠️ PR を確認できない repo: ${prsUnreadable.map(code).join('、')}`);
+  if (!kevAvailable) out.push('', '⚠️ 悪用が確認された脆弱性の一覧（CISA KEV）を取得できなかった。');
+  out.push('', `## 止まっている更新 PR（${prs.length - own.length}）`);
+  for (const [kind, title] of WAITING) {
+    if (MOVES_BY_ITSELF.includes(kind) || !by(kind).length) continue;
+    out.push('', `### ${title}（${by(kind).length}）`, '', ...renderPrs(by(kind), now));
   }
-  if (!rows.length) out.push('', 'open のアラートは無い。');
-  for (const [status, title] of SECTIONS) {
-    if (status === 'ok') out.push(...renderPrs(prs, prsUnreadable, now));
-    const list = rows
-      .filter((r) => r.status === status)
-      .sort((a, b) => (a.due ?? a.since).localeCompare(b.due ?? b.since));
-    if (!list.length) continue;
-    out.push('', `## ${title}（${list.length}）`, '');
-    out.push('| 期限 | 重大度 | repo | パッケージ | 修正版 | 修正 | アラート | 検知 |', '|---|---|---|---|---|---|---|---|');
-    for (const r of list) {
-      out.push(
-        `| ${r.due ? date(r.due) : '—'} | ${severity(r)} | ${code(r.repo)} | ${code(r.package)} | ${r.fixedIn ? code(r.fixedIn) : '—'} | ${fix(r)} | ${alertLink(r)} | ${date(r.since)} |`,
-      );
-    }
+  if (own.length) {
+    out.push('', '<details>', `<summary>自動で進む PR（${own.length}）</summary>`, '', ...renderPrs(own, now), '', '</details>');
   }
-  // A package name must not be able to close the comment the state is kept in.
-  out.push('', `<!-- state:${JSON.stringify(current).replace(/[<>]/g, (c) => (c === '<' ? '\\u003c' : '\\u003e'))} -->`);
+  out.push('', renderState({ unreadable }));
   return out.join('\n');
 }
 
-export function parseState(body) {
-  const found = STATE.exec(body ?? '');
-  return found ? JSON.parse(found[1]) : { rows: {}, unreadable: [] };
-}
-
-export function renderComment(events) {
-  if (!events.length) return '';
-  // GitHub Mobile pushes a mention, not a comment on an issue one is assigned to.
-  const out = [`@${OWNER}`, ''];
-  for (const [kind, title] of Object.entries(EVENTS)) {
-    const list = events.filter((e) => e.kind === kind).map((e) => e.row);
-    if (!list.length) continue;
-    out.push(`**${title}**`, '');
-    for (const r of list) {
-      out.push(`- ${code(r.repo)} ${code(r.package)} ${severity(r)} ${alertLink(r)}${r.due ? ` 期限 ${date(r.due)}` : ''}`);
-    }
-    out.push('');
+// One comment a run, however much changed: each one is a push notification. Its first
+// line is what the phone shows. GitHub Mobile pushes a mention, not a plain comment.
+export function renderComment(events, newlyUnreadable) {
+  const lists = Object.entries(EVENTS)
+    .map(([kind, title]) => [title, events.filter((e) => e.kind === kind)])
+    .filter(([, list]) => list.length);
+  const heads = lists.map(([title, list]) => `${title} ${list.length}件`);
+  if (newlyUnreadable.length) heads.push(`⚠️ 確認できない repo ${newlyUnreadable.length}件`);
+  if (!heads.length) return '';
+  const out = [`@${OWNER} ${heads.join('・')}`];
+  for (const [title, list] of lists) {
+    out.push('', `**${title}**`, '', ...list.map((e) => `- #${e.number}${e.target ? `（期限 ${e.target}）` : ''}`));
   }
-  const repos = events.filter((e) => e.kind === 'unreadable').map((e) => e.repo);
-  if (repos.length) out.push('**⚠️ アラートを確認できない repo**', '', ...repos.map((r) => `- ${code(r)}`));
-  return out.join('\n').trim();
+  if (newlyUnreadable.length) out.push('', '**⚠️ 確認できない repo**', '', ...newlyUnreadable.map((r) => `- ${code(r)}`));
+  return out.join('\n');
 }

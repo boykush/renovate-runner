@@ -1,22 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { evaluate, events, firstSeen } from './policy.mjs';
-import { parseState, renderBody, renderComment, waitingFor } from './report.mjs';
+import { firstSeen, group, plan } from './policy.mjs';
+import { issueBody, issueTitle, parseState, renderComment, reportBody, waitingFor } from './report.mjs';
 
 const now = Date.parse('2026-12-12T00:00:00Z');
-const empty = { rows: {}, unreadable: [] };
+const DAY = 864e5;
 const alert = (over = {}) => ({
-  number: 1, state: 'OPEN', createdAt: '2026-12-01T00:00:00Z', fixedAt: null, ghsa: 'GHSA-a', cves: ['CVE-1'],
-  severity: 'HIGH', package: '@x/y', fixedIn: '2.0.0', updateError: null, pr: null, ...over,
+  number: 1, state: 'OPEN', createdAt: '2026-12-11T00:00:00Z', fixedAt: null, ghsa: 'GHSA-a', cves: ['CVE-1'],
+  severity: 'MODERATE', package: '@x/y', fixedIn: '2.0.0', updateError: null, pr: null, ...over,
 });
-const run = (alerts, { previous = empty, kev = new Map(), at = now } = {}) =>
-  evaluate({ repos: [{ name: 'r', alerts }], kev, previous, now: at });
-const only = (state) => Object.values(state.rows)[0];
+const one = (alerts, kev = new Map()) => group('r', alerts, kev)[0];
+// The issue as GitHub would hold it after the run that produced `next`.
+const after = (next, over = {}) => ({ open: true, notPlanned: false, target: next.target, state: next.state, ...over });
 
 test('each severity has its own deadline', () => {
-  const due = (severity) => only(run([alert({ severity })])).due.slice(0, 10);
-  assert.deepEqual(['CRITICAL', 'HIGH', 'MODERATE', 'LOW'].map(due), ['2026-12-04', '2026-12-08', '2026-12-31', '2027-03-01']);
-  assert.equal(only(run([alert({ severity: 'CRITICAL' })])).status, 'overdue');
+  const target = (severity) => plan(one([alert({ severity })]), null, now).target;
+  assert.deepEqual(['CRITICAL', 'HIGH', 'MODERATE', 'LOW'].map(target), ['2026-12-14', '2026-12-18', '2027-01-10', '2027-03-11']);
 });
 
 test('a lockfile migration keeps the first date, a relapse restarts it', () => {
@@ -27,69 +26,93 @@ test('a lockfile migration keeps the first date, a relapse restarts it', () => {
   assert.equal(firstSeen(reopened, [closed('2026-11-01T00:00:00Z')]), Date.parse('2026-12-10T00:00:00Z'));
 });
 
-test('without a fix there is no deadline, and the clock starts when one appears', () => {
-  const waiting = run([alert({ createdAt: '2026-01-01T00:00:00Z', fixedIn: null })]);
-  assert.equal(only(waiting).status, 'no-fix');
-  const fixed = run([alert({ createdAt: '2026-01-01T00:00:00Z' })], { previous: waiting });
-  assert.equal(only(fixed).due.slice(0, 10), '2026-12-19');
-  const later = run([alert({ createdAt: '2026-01-01T00:00:00Z' })], { previous: fixed, at: now + 864e5 });
-  assert.equal(only(later).due.slice(0, 10), '2026-12-19');
+test('one package in one repository is one group, at its worst and newest', () => {
+  const g = one([alert({ fixedIn: '7.18.0' }), alert({ ghsa: 'GHSA-b', severity: 'HIGH', fixedIn: '7.9.3' }), alert({ state: 'DISMISSED', fixedIn: '9.0.0' })]);
+  assert.equal(g.alerts.length, 2);
+  assert.equal(g.severity, 'HIGH');
+  assert.equal(issueTitle(g), '[r] @x/y を 7.18.0 以上へ');
 });
 
-test('a known exploited one is due in days, and stays so while the catalog is down', () => {
-  const kev = new Map([['CVE-1', '2026-12-11']]);
-  const low = [alert({ severity: 'LOW' })];
-  const listed = run(low, { kev });
-  assert.equal(only(listed).due.slice(0, 10), '2026-12-14');
-  assert.equal(only(run(low, { previous: listed, kev: null })).due.slice(0, 10), '2026-12-14');
+test('a date a person moved is kept, and silences the notification', () => {
+  const g = one([alert({ createdAt: '2026-10-01T00:00:00Z' })]);
+  const first = plan(g, null, now);
+  assert.deepEqual(first.events, ['overdue']);
+  assert.deepEqual(plan(g, after(first), now).events, []);
+  const moved = plan(g, after(first, { target: '2027-02-01' }), now);
+  assert.equal(moved.target, '2027-02-01');
+  assert.equal(moved.setTarget, false);
+  assert.deepEqual(moved.events, []);
+  const cleared = plan(g, after(first, { target: null }), now);
+  assert.equal(cleared.setTarget, false);
 });
 
-test('a change is reported once', () => {
-  const failing = [alert({ severity: 'CRITICAL', createdAt: '2026-12-11T00:00:00Z', updateError: 'x' })];
-  const first = run(failing);
-  assert.deepEqual(events(empty, first).map((e) => e.kind), ['critical', 'update-failed']);
-  assert.deepEqual(events(first, run(failing, { previous: first })), []);
+test('exploitation found later pulls the date in', () => {
+  const first = plan(one([alert()]), null, now);
+  const next = plan(one([alert()], new Map([['CVE-1', '2026-12-12']])), after(first, { target: '2027-02-01' }), now);
+  assert.equal(next.target, '2026-12-15');
+  assert.equal(next.setPriority, 'Urgent');
+  assert.equal(next.events.length, 1);
 });
 
-test('an unreadable repository is reported and keeps its rows', () => {
-  const first = run([alert()]);
-  const second = run(null, { previous: first });
-  assert.deepEqual(second.rows, first.rows);
-  assert.deepEqual(events(first, second), [{ kind: 'unreadable', repo: 'r' }]);
+test('the clock starts when a fix appears, once', () => {
+  const old = { createdAt: '2026-01-01T00:00:00Z' };
+  const waiting = plan(one([alert({ ...old, fixedIn: null })]), null, now);
+  assert.equal(waiting.target, null);
+  const fixed = plan(one([alert(old)]), after(waiting), now);
+  assert.equal(fixed.target, '2027-01-11');
+  const later = plan(one([alert(old)]), after(fixed), now + 2 * DAY);
+  assert.equal(later.target, '2027-01-11');
+  assert.equal(later.setTarget, false);
 });
 
-test('an update PR says what it waits for, and security fixes come first', () => {
+test('a fix for one advisory does not count the days it was missing', () => {
+  const b = { ghsa: 'GHSA-b', createdAt: '2026-01-01T00:00:00Z' };
+  const first = plan(one([alert(), alert({ ...b, fixedIn: null })]), null, now);
+  const next = plan(one([alert(), alert(b)]), after(first), now);
+  assert.equal(next.target, '2027-01-10');
+});
+
+test('the date follows when the worst advisory is gone', () => {
+  const low = alert({ ghsa: 'GHSA-b', severity: 'LOW' });
+  const first = plan(one([alert({ severity: 'HIGH' }), low]), null, now);
+  assert.equal(first.target, '2026-12-18');
+  assert.equal(plan(one([low]), after(first), now).target, '2027-03-11');
+});
+
+test('a relapse reopens with a new date, a person closing it as not planned is final', () => {
+  const first = plan(one([alert({ createdAt: '2026-10-01T00:00:00Z' })]), null, now);
+  const closed = { open: false, state: { ...first.state, closed: true } };
+  const again = plan(one([alert()]), after(first, closed), now);
+  assert.equal(again.reopen, true);
+  assert.equal(again.target, '2027-01-10');
+  assert.equal(plan(one([alert()]), after(first, { open: false, notPlanned: true }), now), null);
+});
+
+test('the state survives the issue body, whatever a package is called', () => {
+  const g = one([alert({ package: 'a --> <b>`|' })]);
+  const { state } = plan(g, null, now);
+  assert.deepEqual(parseState(issueBody(g, state)), state);
+});
+
+test('a run sends one comment, mentioning the owner, or none', () => {
+  const text = renderComment([{ kind: 'overdue', number: 5, target: '2026-12-01' }, { kind: 'soon', number: 6, target: null }], ['x']);
+  assert.match(text, /^@boykush 🔴 期限超過 1件・🟡 期限間近 1件・⚠️ 確認できない repo 1件\n/);
+  assert.match(text, /- #5（期限 2026-12-01）/);
+  assert.equal(renderComment([], []), '');
+});
+
+test('update PRs are sorted by what they wait for', () => {
   const pr = (over) => ({
     repo: 'r', number: 1, title: 't', by: 'Renovate', createdAt: '2026-10-01T00:00:00Z',
     checks: 'SUCCESS', conflict: false, review: 'REVIEW_REQUIRED', automerge: false, ...over,
   });
-  assert.match(waitingFor(pr({ conflict: true, checks: 'FAILURE' })), /競合/);
-  assert.match(waitingFor(pr({ checks: 'FAILURE', automerge: true })), /CI の修正/);
-  assert.match(waitingFor(pr({ automerge: true })), /自動マージ/);
-  assert.match(waitingFor(pr()), /承認/);
-  assert.match(waitingFor(pr({ review: 'APPROVED' })), /✅/);
-  const body = renderBody(empty, {
-    now, kevAvailable: true, prsUnreadable: ['x'],
-    prs: [pr(), pr({ number: 2, by: 'Dependabot', createdAt: '2026-12-11T00:00:00Z' })],
-  });
-  assert.ok(body.indexOf('#2]') < body.indexOf('#1]'));
-  assert.match(body, /72日/);
-  assert.match(body, /確認できない repo: `x`/);
-});
-
-test('a comment mentions the owner, and no change means no comment', () => {
-  assert.match(renderComment([{ kind: 'unreadable', repo: 'r' }]), /^@boykush\n/);
-  assert.equal(renderComment([]), '');
-});
-
-test('closed alerts leave the list', () => {
-  assert.deepEqual(run([alert({ state: 'DISMISSED' }), alert({ state: 'FIXED' }), alert({ state: 'AUTO_DISMISSED' })]).rows, {});
-});
-
-test('the state survives the issue body, whatever a package is called', () => {
-  const state = run([alert({ package: 'a --> <b>`|' })]);
-  const body = renderBody(state, { now, kevAvailable: true });
-  assert.deepEqual(parseState(body), state);
-  assert.equal(body.match(/-->/g).length, 2);
-  assert.match(renderComment([{ kind: 'critical', row: only(run([alert()])) }]), /`@x\/y`/);
+  assert.equal(waitingFor(pr({ conflict: true, checks: 'FAILURE' })), 'conflict');
+  assert.equal(waitingFor(pr({ checks: 'FAILURE', automerge: true })), 'failing');
+  assert.equal(waitingFor(pr({ automerge: true })), 'automerge');
+  assert.equal(waitingFor(pr()), 'review');
+  assert.equal(waitingFor(pr({ review: 'APPROVED' })), 'ready');
+  const body = reportBody({ now, prs: [pr(), pr({ number: 2, automerge: true })], prsUnreadable: [], unreadable: ['x'], kevAvailable: true, issuesUrl: 'u' });
+  assert.match(body, /止まっている更新 PR（1）/);
+  assert.match(body, /自動で進む PR（1）/);
+  assert.deepEqual(parseState(body), { unreadable: ['x'] });
 });

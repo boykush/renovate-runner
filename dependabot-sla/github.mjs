@@ -10,7 +10,7 @@ export class RequestError extends Error {
   }
 }
 
-export async function rest(token, method, path, body) {
+async function rest(token, method, path, body) {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: {
@@ -149,6 +149,52 @@ export async function listUpdatePrs(token, owner, name) {
       review: n.reviewDecision,
       automerge: n.autoMergeRequest !== null || n.labels.nodes.some((l) => l.name === 'automerge'),
     }));
+}
+
+// The issues of one repository. With `log`, writes are described there instead of made.
+export async function issueStore(token, owner, name, log) {
+  const base = `/repos/${owner}/${name}/issues`;
+  const { data } = await rest(token, 'POST', '/graphql', {
+    query: `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issueFields(first: 50) {
+      nodes { ... on IssueFieldDate { name fullDatabaseId } ... on IssueFieldSingleSelect { name fullDatabaseId } } } } }`,
+    variables: { owner, name },
+  });
+  const fields = new Map((data?.repository?.issueFields?.nodes ?? []).map((f) => [f.name, Number(f.fullDatabaseId)]));
+  for (const needed of ['Priority', 'Target date']) {
+    if (!fields.has(needed)) throw new RequestError(`issue field ${needed}`, 'missing');
+  }
+  let dry = 0;
+  const write = async (method, path, body) => {
+    if (!log) return rest(token, method, path, body);
+    log.push(`${method} ${path}\n${Object.entries(body).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n')}`);
+    return { number: `new-${++dry}` };
+  };
+
+  return {
+    async list(label) {
+      const all = [];
+      for (let page = 1; ; page++) {
+        const items = await rest(token, 'GET', `${base}?labels=${label}&state=all&per_page=100&page=${page}`);
+        all.push(...items);
+        if (items.length < 100) break;
+      }
+      return all.map((i) => ({
+        number: i.number,
+        title: i.title,
+        body: i.body ?? '',
+        open: i.state === 'open',
+        notPlanned: i.state_reason === 'not_planned',
+        target: i.issue_field_values?.find((v) => v.issue_field_id === fields.get('Target date'))?.value ?? null,
+      }));
+    },
+    create: async (title, body, labels) => (await write('POST', base, { title, body, labels })).number,
+    update: (number, changes) => write('PATCH', `${base}/${number}`, changes),
+    comment: (number, body) => write('POST', `${base}/${number}/comments`, { body }),
+    async setFields(number, values) {
+      const list = Object.entries(values).map(([field, value]) => ({ field_id: fields.get(field), value }));
+      if (list.length) await write('POST', `${base}/${number}/issue-field-values`, { issue_field_values: list });
+    },
+  };
 }
 
 // null when the catalog is unreachable; a third party's outage must not stop the check.
