@@ -121,6 +121,7 @@ module.exports = {
         '.github/workflows/zizmor.yml',
         '.github/workflows/gitleaks.yml',
         '.github/workflows/dependabot-merge.yml',
+        '.github/workflows/dependabot-merged.yml',
       ],
       enabled: false,
     },
