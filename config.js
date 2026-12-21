@@ -56,6 +56,15 @@ module.exports = {
       matchUpdateTypes: ['major'],
       dependencyDashboardApproval: true,
     },
+    // Go の indirect は既定で更新されない。Advisory が unreviewed の間は Dependabot も PR を出さず、
+    // image の trivy が先に止めて手で上げることになる。repo ごとに 1 本へまとめ、PR 上限（10）を埋めない。
+    {
+      description: 'Update indirect Go module dependencies in one PR per repo',
+      matchManagers: ['gomod'],
+      matchDepTypes: ['indirect'],
+      enabled: true,
+      groupName: 'indirect Go dependencies',
+    },
     {
       description: 'Automerge non-major updates to GitHub-authored actions',
       matchManagers: ['github-actions'],
