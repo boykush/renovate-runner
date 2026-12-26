@@ -2,6 +2,27 @@
 
 lockfile_version = 2
 
+[[tools."github:github/gh-aw"]]
+version = "1.5.4"
+backend = "github:github/gh-aw"
+specifiers = ["1.5.4"]
+
+[tools."github:github/gh-aw"."platforms.linux-arm64"]
+checksum = "sha256:bdb57e5e05a46d6ca5a158b9ebbd0816eced13ce8a418804fc0876b0ca6d22a4"
+url = "https://github.com/github/gh-aw/releases/download/v1.5.4/linux-arm64"
+
+[tools."github:github/gh-aw"."platforms.linux-x64"]
+checksum = "sha256:e0369bd5b085cb4b12b51a24746341bd7f231335119556cfe90c8e4441182fdc"
+url = "https://github.com/github/gh-aw/releases/download/v1.5.4/linux-amd64"
+
+[tools."github:github/gh-aw"."platforms.macos-arm64"]
+checksum = "sha256:3de220a8161920e9d690a90d9fedabcfd3d9d8cb2c5e20a247e9cbf622077eaa"
+url = "https://github.com/github/gh-aw/releases/download/v1.5.4/darwin-arm64"
+
+[tools."github:github/gh-aw"."platforms.macos-x64"]
+checksum = "sha256:cb8dd0bb9b3fcfc2cdfda44c19f41ab14e61cf28c63596ee65439493b5a70b62"
+url = "https://github.com/github/gh-aw/releases/download/v1.5.4/darwin-amd64"
+
 [[tools."github:microsoft/apm"]]
 version = "0.40.0"
 backend = "github:microsoft/apm"

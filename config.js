@@ -227,6 +227,11 @@ module.exports = {
   // HOME と PATH はコンテナ（Renovate の image）の値。
   allowedCommands: [
     '^env -i HOME=/home/ubuntu PATH=/usr/bin:/bin /tmp/renovate-tools/apm/apm install$',
+    // livw の gh-aw: .md の action を上げたら、同じ commit で .lock.yml をコンパイルし直す。
+    // rule は livw の renovate.json が持つ。apm と同じく renovate.yml が置き、env -i で token を見せない。
+    // token が無いと、gh-aw 自身の版を上げたときに gh-aw-actions の SHA を引けず、tag のまま書き出す。
+    // だから gh-aw の bump には使わない。
+    '^env -i HOME=/home/ubuntu PATH=/usr/bin:/bin /tmp/renovate-tools/gh-aw compile --purge --no-check-update$',
     // scraps の jslibs/ と fonts/: bump と同じ commit で、crate に commit 済みの写しを作り直す。
     // rule と installTools（node・pnpm）は scraps の renovate.json が持つ。pnpm は依存の install
     // script を既定で走らせないので、ここで動くのはその repo 自身の build script だけ。
