@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
 
       # The Renovate step runs in a container that sees only this runner's /tmp (the
       # action's docker-volumes default). apm ships as a directory, not a single binary,
@@ -256,7 +256,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
 
       # This pass can pick up a bump that needs apm or gh-aw like any other, and
       # postUpgradeTasks reaches for both at fixed paths, so stage them here too — a job
